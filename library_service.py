@@ -80,3 +80,34 @@ class LibraryService:
         loan.copy.is_available = True
 
         return loan
+def search_books(self, query):
+    query = query.strip().casefold()
+
+    if not query:
+        return []
+
+    results = []
+
+    for book in self.book_repository.list():
+        title = book.title.casefold()
+        author = book.author.casefold()
+
+        score = 0
+
+        if title == query:
+            score += 10
+        elif query in title:
+            score += 5
+
+        if query in author:
+            score += 3
+
+        if score > 0:
+            results.append((book, score))
+
+    results.sort(
+        key=lambda item: item[1],
+        reverse=True
+    )
+
+    return [book for book, score in results[:10]]
