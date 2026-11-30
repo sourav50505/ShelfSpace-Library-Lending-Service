@@ -1,4 +1,5 @@
 
+
 from datetime import date, timedelta
 from uuid import uuid4
 
@@ -27,6 +28,48 @@ class LibraryService:
         self.book_repository = book_repository
         self.loan_repository = loan_repository
 
+    # SEARCH BOOKS
+    def search_books(self, query: str):
+
+        query = query.strip().casefold()
+
+        if not query:
+            return []
+
+        books = self.book_repository.list()
+
+        results = []
+
+        for book in books:
+
+            title = book.title.casefold()
+            author = book.author.casefold()
+            isbn = book.isbn.casefold()
+
+            score = 0
+
+            if title == query:
+                score += 10
+            elif query in title:
+                score += 5
+
+            if query in author:
+                score += 3
+
+            if query in isbn:
+                score += 2
+
+            if score > 0:
+                results.append((book, score))
+
+        results.sort(
+            key=lambda item: item[1],
+            reverse=True
+        )
+
+        return [book for book, score in results[:10]]
+
+    # CHECKOUT BOOK
     def checkout(self, isbn, borrower_name):
 
         book = self.book_repository.get(isbn)
@@ -62,6 +105,7 @@ class LibraryService:
 
         return loan
 
+    # RETURN BOOK
     def return_copy(self, loan_id):
 
         loan = self.loan_repository.get(loan_id)
@@ -80,34 +124,3 @@ class LibraryService:
         loan.copy.is_available = True
 
         return loan
-def search_books(self, query):
-    query = query.strip().casefold()
-
-    if not query:
-        return []
-
-    results = []
-
-    for book in self.book_repository.list():
-        title = book.title.casefold()
-        author = book.author.casefold()
-
-        score = 0
-
-        if title == query:
-            score += 10
-        elif query in title:
-            score += 5
-
-        if query in author:
-            score += 3
-
-        if score > 0:
-            results.append((book, score))
-
-    results.sort(
-        key=lambda item: item[1],
-        reverse=True
-    )
-
-    return [book for book, score in results[:10]]
