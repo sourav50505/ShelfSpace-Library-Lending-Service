@@ -356,12 +356,19 @@ def add_book(
 # ==================================================
 
 @app.get("/books")
+@app.get("/books/search")
 def get_books(
     q: str = "",
     skip: int = 0,
     limit: int = 20,
     db: Session = Depends(get_db)
 ):
+
+    if skip < 0 or limit < 1 or limit > 100:
+        raise HTTPException(400, "Invalid pagination values")
+
+    if skip < 0 or limit < 1 or limit > 100:
+        raise HTTPException(400, "Invalid pagination values")
 
     if skip < 0 or limit < 1 or limit > 100:
         raise HTTPException(400, "Invalid pagination values")
