@@ -1,151 +1,71 @@
 
-import os
-import sqlite3
-from datetime import datetime, timedelta, timezone
+# ==================================================
+# WEEK 3 AUTHENTICATION UTILITIES
+# ==================================================
 
-import jwt
-from pwdlib import PasswordHash
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from pydantic import BaseModel, Field
+import os as _os
+from datetime import datetime as _datetime
+from datetime import timedelta as _timedelta
+from datetime import timezone as _timezone
+
+import jwt as _jwt
+from jwt import InvalidTokenError as _InvalidTokenError
+from pwdlib import PasswordHash as _PasswordHash
 
 
-DATABASE = "auth.db"
-SECRET_KEY = os.getenv(
-    "SHELFSPACE_SECRET_KEY",
-    "development-only-change-this-secret-before-deployment"
+_password_hasher = _PasswordHash.recommended()
+
+_JWT_SECRET = _os.getenv(
+    "JWT_SECRET_KEY",
+    "shelfspace-development-secret-change-before-deployment"
 )
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60
 
-password_hash = PasswordHash.recommended()
-security = HTTPBearer()
-router = APIRouter(prefix="/auth", tags=["Authentication"])
+_JWT_ALGORITHM = "HS256"
 
-
-def get_db():
-    connection = sqlite3.connect(DATABASE)
-    connection.row_factory = sqlite3.Row
-    return connection
+_ACCESS_TOKEN_MINUTES = int(
+    _os.getenv("ACCESS_TOKEN_MINUTES", "60")
+)
 
 
-def initialize_auth_db():
-    with get_db() as db:
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                email TEXT UNIQUE NOT NULL,
-                password_hash TEXT NOT NULL,
-                role TEXT NOT NULL DEFAULT 'user'
-            )
-        """)
+def hash_password(password: str) -> str:
+    return _password_hasher.hash(password)
 
 
-initialize_auth_db()
-
-
-class RegisterRequest(BaseModel):
-    name: str = Field(min_length=2, max_length=100)
-    email: str = Field(min_length=5, max_length=255)
-    password: str = Field(min_length=8, max_length=128)
-
-
-class LoginRequest(BaseModel):
-    email: str
-    password: str
-
-
-def create_access_token(user_id: int):
-    expires = datetime.now(timezone.utc) + timedelta(
-        minutes=ACCESS_TOKEN_EXPIRE_MINUTES
-    )
-
-    return jwt.encode(
-        {"sub": str(user_id), "exp": expires},
-        SECRET_KEY,
-        algorithm=ALGORITHM
-    )
-
-
-@router.post("/register", status_code=201)
-def register(data: RegisterRequest):
-    email = data.email.strip().lower()
-
-    if "@" not in email:
-        raise HTTPException(400, "Invalid email address")
-
-    hashed_password = password_hash.hash(data.password)
-
+def verify_password(password: str, hashed_password: str) -> bool:
     try:
-        with get_db() as db:
-            cursor = db.execute(
-                """INSERT INTO users (name, email, password_hash)
-                   VALUES (?, ?, ?)""",
-                (data.name.strip(), email, hashed_password)
-            )
-            user_id = cursor.lastrowid
-
-    except sqlite3.IntegrityError:
-        raise HTTPException(409, "Email already registered")
-
-    return {
-        "message": "Registration successful",
-        "user_id": user_id,
-        "email": email
-    }
+        return _password_hasher.verify(password, hashed_password)
+    except Exception:
+        return False
 
 
-@router.post("/login")
-def login(data: LoginRequest):
-    email = data.email.strip().lower()
+def create_access_token(user_id) -> str:
+    now = _datetime.now(_timezone.utc)
 
-    with get_db() as db:
-        user = db.execute(
-            "SELECT * FROM users WHERE email = ?",
-            (email,)
-        ).fetchone()
-
-    if user is None or not password_hash.verify(
-        data.password, user["password_hash"]
-    ):
-        raise HTTPException(401, "Invalid email or password")
-
-    token = create_access_token(user["id"])
-
-    return {
-        "access_token": token,
-        "token_type": "bearer",
-        "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60
-    }
-
-
-def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security)
-):
-    try:
-        payload = jwt.decode(
-            credentials.credentials,
-            SECRET_KEY,
-            algorithms=[ALGORITHM]
+    payload = {
+        "sub": str(user_id),
+        "iat": now,
+        "exp": now + _timedelta(
+            minutes=_ACCESS_TOKEN_MINUTES
         )
-        user_id = int(payload["sub"])
+    }
 
-    except (jwt.InvalidTokenError, KeyError, ValueError):
-        raise HTTPException(401, "Invalid or expired token")
-
-    with get_db() as db:
-        user = db.execute(
-            "SELECT id, name, email, role FROM users WHERE id = ?",
-            (user_id,)
-        ).fetchone()
-
-    if user is None:
-        raise HTTPException(401, "User not found")
-
-    return dict(user)
+    return _jwt.encode(
+        payload,
+        _JWT_SECRET,
+        algorithm=_JWT_ALGORITHM
+    )
 
 
-@router.get("/me")
-def get_profile(user=Depends(get_current_user)):
-    return user
+def decode_access_token(token: str):
+    try:
+        payload = _jwt.decode(
+            token,
+            _JWT_SECRET,
+            algorithms=[_JWT_ALGORITHM]
+        )
+
+        return payload.get("sub")
+
+    except _InvalidTokenError:
+        return None
+

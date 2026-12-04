@@ -1,7 +1,9 @@
+
 fastapi
-uvicorn
+uvicorn[standard]
 httpx
 pytest
 sqlalchemy
 pwdlib[argon2]
 PyJWT
+email-validator
